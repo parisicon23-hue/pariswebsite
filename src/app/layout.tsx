@@ -19,7 +19,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const metadata = await getPageMetadata("/", {
     metadataBase: new URL(siteUrl),
     title: { default: settings.seo_title || settings.site_name, template: `%s | ${settings.site_name}` },
-    icons: { icon: "/brand-logo.png" },
+    icons: { icon: "/favicon.ico" },
     description: settings.seo_description || settings.hero_description,
     openGraph: {
       title: settings.seo_title || settings.site_name,
