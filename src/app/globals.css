@@ -1,0 +1,80 @@
+@import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Playfair+Display:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-display: "Playfair Display", Georgia, serif;
+  --font-sans: "Inter", Arial, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply bg-white text-charcoal antialiased;
+  font-family: var(--font-sans);
+}
+
+@layer base {
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+  }
+  * {
+    @apply border-navy/10;
+  }
+  :focus-visible {
+    @apply outline-none ring-2 ring-gold-dark ring-offset-2 ring-offset-white;
+  }
+}
+
+@layer components {
+  .container-px {
+    @apply mx-auto w-full max-w-[1400px] px-5 sm:px-8 lg:px-12;
+  }
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.28em] text-gold-dark;
+  }
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-sm px-6 py-3 text-sm font-semibold transition-all duration-300 disabled:cursor-not-allowed disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply btn bg-navy text-white hover:bg-navy-light hover:shadow-lift;
+  }
+  .btn-gold {
+    @apply btn bg-gold text-navy hover:bg-gold-dark hover:text-navy;
+  }
+  .btn-outline {
+    @apply btn border border-navy/25 bg-white text-navy hover:border-gold hover:bg-ivory;
+  }
+  .btn-whatsapp {
+    @apply btn bg-whatsapp text-navy hover:bg-[#1ebe5d];
+  }
+  .section-pad {
+    @apply py-16 sm:py-24;
+  }
+  .card-hover {
+    @apply transition-transform duration-500 hover:-translate-y-1.5 hover:shadow-lift;
+  }
+  .glass-nav {
+    @apply bg-white/95 backdrop-blur-md;
+  }
+}
+
+::-webkit-scrollbar { width: 9px; height: 9px; }
+::-webkit-scrollbar-track { background: #f5f1e8; }
+::-webkit-scrollbar-thumb { background: #c9a227; border-radius: 999px; }
+
+.skeleton {
+  @apply animate-pulse rounded-md bg-navy/10;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

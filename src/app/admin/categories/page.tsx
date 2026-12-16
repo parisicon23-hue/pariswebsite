@@ -1,0 +1,22 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { ContentRecords, listAdminRecords } from "@/components/admin/content-records";
+import type { Category } from "@/lib/types";
+
+const endpoint = "/v1/catalog/categories/";
+
+export default function CategoriesPage() {
+  const [categories, setCategories] = useState<Category[]>([]);
+  useEffect(() => { listAdminRecords<Category>(endpoint).then(setCategories).catch(() => undefined); }, []);
+  return <ContentRecords endpoint={endpoint} title="Categories" labelKey="name" fields={[
+    { name: "name", label: "Category name", required: true },
+    { name: "parent", label: "Parent category", type: "select", options: categories },
+    { name: "description", label: "Description", type: "textarea" },
+    { name: "image", label: "Category image", type: "file" },
+    { name: "sort_order", label: "Display order", type: "number", initial: "0" },
+    { name: "seo_title", label: "Meta title" },
+    { name: "seo_description", label: "Meta description", type: "textarea" },
+    { name: "is_active", label: "Visible", type: "checkbox", initial: true },
+  ]} />;
+}
