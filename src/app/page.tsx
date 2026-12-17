@@ -3,11 +3,22 @@ import { StructuredData } from "@/components/site/structured-data";
 import { QuoteLink } from "@/components/site/quote-link";
 import Link from "next/link";
 import { ArrowRight, BadgeCheck, Building2, Headphones, MessageCircle, PackageCheck, ShieldCheck, Sparkles, Truck, Users } from "lucide-react";
-import { getBanners, getCategories, getCollections, getProducts, getSiteSettings, getTestimonials } from "@/lib/api";
+import { getBanners, getCategories, getCollections, getPageMetadata, getProducts, getSiteSettings, getTestimonials } from "@/lib/api";
+import { storefrontOrigin } from "@/lib/seo";
 import { ProductCard } from "@/components/product/product-card";
 import { whatsappLink } from "@/lib/utils";
 
 export const revalidate = 60;
+
+export async function generateMetadata() {
+  const settings = await getSiteSettings();
+  const title = settings.seo_title || `Bathroom & Kitchen Fittings in Nigeria | ${settings.site_name}`;
+  const metadata = await getPageMetadata("/", {
+    title,
+    description: settings.seo_description || "Shop bathroom fittings, sanitary ware, kitchen sinks and accessories in Nigeria. Order or request a bulk quote via WhatsApp.",
+  });
+  return { ...metadata, title: { absolute: typeof metadata.title === "string" ? metadata.title : title } };
+}
 
 const reasons = [
   { icon: ShieldCheck, title: "Quality Products", text: "Carefully selected bathroom and kitchen products for modern spaces." },
@@ -228,7 +239,7 @@ export default async function HomePage() {
           </div>
         </div>
       </section>}
-      <StructuredData data={{
+      {featured.results.length > 0 && <StructuredData data={{
         "@context": "https://schema.org",
         "@type": "ItemList",
         name: "Featured bathroom and kitchen products",
@@ -236,9 +247,9 @@ export default async function HomePage() {
           "@type": "ListItem",
           position: index + 1,
           name: product.name,
-          url: `${settings.site_url || "http://localhost:3000"}/product/${product.slug}`,
+          url: `${storefrontOrigin}/product/${product.slug}`,
         })),
-      }} />
+      }} />}
     </>
   );
 }

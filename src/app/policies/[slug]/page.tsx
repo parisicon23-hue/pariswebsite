@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { getSiteSettings } from "@/lib/api";
+import { getPageMetadata, getSiteSettings } from "@/lib/api";
 
 const pages: Record<string, { title: string; field: "delivery_policy" | "return_policy" | "privacy_policy" }> = {
   delivery: { title: "Delivery Policy", field: "delivery_policy" },
@@ -11,7 +11,13 @@ const pages: Record<string, { title: string; field: "delivery_policy" | "return_
 export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const page = pages[slug];
-  return { title: page?.title || "Policy", description: page ? `Read the ${page.title.toLowerCase()} of Paris Bathroom & Kitchen Solutions.` : undefined };
+  if (!page) notFound();
+  const settings = await getSiteSettings();
+  return getPageMetadata(`/policies/${slug}`, {
+    title: page.title,
+    description: `Read the ${page.title.toLowerCase()} of Paris Bathroom & Kitchen Solutions.`,
+    robots: settings[page.field]?.trim() ? undefined : { index: false, follow: true },
+  });
 }
 
 export default async function PolicyPage({ params }: { params: Promise<{ slug: string }> }) {

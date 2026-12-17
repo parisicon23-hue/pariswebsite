@@ -1,26 +1,25 @@
 import type { MetadataRoute } from "next";
 import { getCategories, getCollections, getProducts, getSiteSettings } from "@/lib/api";
+import { storefrontOrigin } from "@/lib/seo";
 
 export const dynamic = "force-dynamic";
 
-export const revalidate = 3600;
-
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [settings, categories, collections, firstPage] = await Promise.all([getSiteSettings(), getCategories(), getCollections(), getProducts({ page_size: 48 })]);
+  if (settings.is_demo) return [];
   const products = [...firstPage.results];
   for (let page = 2; page <= firstPage.total_pages; page += 1) {
     products.push(...(await getProducts({ page_size: 48, page })).results);
   }
-  const base = (settings.site_url || "http://localhost:3000").replace(/\/$/, "");
-  const now = new Date();
-  return [
-    { url: base, lastModified: now, changeFrequency: "weekly", priority: 1 },
-    { url: `${base}/shop`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
-    { url: `${base}/about`, lastModified: now, changeFrequency: "monthly", priority: 0.6 },
-    { url: `${base}/contact`, lastModified: now, changeFrequency: "monthly", priority: 0.7 },
-    ...categories.map((category) => ({ url: `${base}/shop?category=${category.slug}`, lastModified: now, changeFrequency: "weekly" as const, priority: 0.7 })),
-    { url: `${base}/collections`, changeFrequency: "weekly" },
-    ...collections.map((collection) => ({ url: `${base}/collections/${collection.slug}`, changeFrequency: "weekly" as const })),
-    ...products.map((product) => ({ url: `${base}/product/${product.slug}`, lastModified: new Date(product.created_at || now), changeFrequency: "weekly" as const, priority: 0.8 })),
+  const productCategories = new Set(products.map(({ category_slug }) => category_slug));
+  const categoryPaths = categories.flatMap((category) => {
+    const children = (category.children || []).filter(({ slug }) => productCategories.has(slug));
+    const visible = children.length || productCategories.has(category.slug) ? [category, ...children] : [];
+    return visible.map(({ slug }) => `/shop?category=${encodeURIComponent(slug)}`);
+  });
+  const paths = ["/", "/shop", "/about", "/contact", "/collections", ...categoryPaths,
+    ...collections.map(({ slug }) => `/collections/${slug}`),
+    ...products.map(({ slug }) => `/product/${slug}`),
   ];
+  return [...new Set(paths)].map((path) => ({ url: new URL(path, storefrontOrigin).href }));
 }

@@ -2,16 +2,22 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getCollection, getPageMetadata, getProducts, getSiteSettings } from "@/lib/api";
 import { ProductCard } from "@/components/product/product-card";
+import { catalogPage } from "@/lib/seo";
 
 type Props = { params: Promise<{ slug: string }>; searchParams: Promise<{ page?: string }> };
 
-export async function generateMetadata({ params }: Props) {
-  const { slug } = await params;
+export async function generateMetadata({ params, searchParams }: Props) {
+  const [{ slug }, query] = await Promise.all([params, searchParams]);
   const collection = await getCollection(slug);
-  return getPageMetadata(`/collections/${slug}`, {
-    title: collection?.seo_title || collection?.name || "Collections",
-    description: collection?.seo_description || collection?.description,
-    alternates: { canonical: `/collections/${slug}` },
+  if (!collection) notFound();
+  const page = catalogPage(query.page);
+  const title = collection.seo_title || collection.name;
+  const path = `/collections/${collection.slug}`;
+  return getPageMetadata(path, {
+    title: page > 1 ? `${title} – Page ${page}` : title,
+    description: collection.seo_description || collection.description,
+    alternates: { canonical: page > 1 ? `${path}?page=${page}` : path },
+    openGraph: collection.image_url ? { images: [{ url: collection.image_url, alt: collection.name }] } : undefined,
   });
 }
 
@@ -19,7 +25,7 @@ export default async function CollectionPage({ params, searchParams }: Props) {
   const [{ slug }, { page }, settings] = await Promise.all([params, searchParams, getSiteSettings()]);
   const collection = await getCollection(slug);
   if (!collection) notFound();
-  const products = await getProducts({ collection: slug, page: Number(page) || 1, page_size: 24 });
+  const products = await getProducts({ collection: slug, page: catalogPage(page), page_size: 24 });
   return (
     <section className="container-px section-pad">
       <Link href="/collections" className="text-sm underline">All collections</Link>

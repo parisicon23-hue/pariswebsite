@@ -73,6 +73,8 @@ export type Category = {
   product_count?: number;
   sort_order?: number;
   is_active?: boolean;
+  seo_title?: string;
+  seo_description?: string;
 };
 
 export type Brand = { id: number; name: string; slug: string; description?: string };

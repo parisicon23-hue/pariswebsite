@@ -4,6 +4,8 @@ import { notFound } from "next/navigation";
 import { getPageMetadata, getProduct, getProducts, getSiteSettings } from "@/lib/api";
 import { ProductDetail } from "@/components/product/product-detail";
 import { ProductCard } from "@/components/product/product-card";
+import { storefrontOrigin } from "@/lib/seo";
+import { truncate } from "@/lib/utils";
 
 import { StructuredData } from "@/components/site/structured-data";
 
@@ -12,14 +14,12 @@ type Props = { params: Promise<{ slug: string }> };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const product = await getProduct(slug);
-  if (!product) return { title: "Product not found" };
-  const settings = await getSiteSettings();
-  const image = product.image_url || settings.hero_image_url;
+  if (!product) notFound();
+  const description = product.seo_description || product.short_description || product.description;
   return getPageMetadata(`/product/${product.slug}`, {
     title: product.seo_title || product.name,
-    description: product.seo_description || product.short_description,
-    alternates: { canonical: `/product/${product.slug}` },
-    openGraph: { title: product.name, description: product.short_description, images: image ? [{ url: image, alt: product.name }] : [], type: "website" },
+    description: description ? truncate(description, 155) : undefined,
+    openGraph: product.image_url ? { images: [{ url: product.image_url, alt: product.name }] } : undefined,
   });
 }
 
@@ -29,25 +29,32 @@ export default async function ProductPage({ params }: Props) {
   if (!product) notFound();
   const relatedData = await getProducts({ category: product.category_slug || "", page_size: 5 });
   const related = relatedData.results.filter((item) => item.id !== product.id).slice(0, 4);
-  const siteUrl = settings.site_url || "http://localhost:3000";
+  const siteUrl = storefrontOrigin;
+  const productUrl = `${siteUrl}/product/${product.slug}`;
+  const images = product.images?.length ? product.images.map(({ url }) => url) : product.image_url ? [product.image_url] : [];
+  const variant = product.variants?.find((item) => item.is_active !== false);
+  const price = variant?.effective_price || product.price;
+  const soldOut = !product.is_available || (product.track_inventory !== false && product.availability !== "preorder" && (variant?.stock_quantity ?? product.stock_quantity) === 0);
+  const availability = soldOut ? "OutOfStock" : product.availability === "preorder" ? "PreOrder" : "InStock";
 
   const schema = {
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.name,
     sku: product.sku,
-    image: (product.images?.map((image) => image.url) || (product.image_url ? [product.image_url] : [])).map((url) => new URL(url, siteUrl).href),
-    description: product.short_description || product.description,
-    brand: { "@type": "Brand", name: product.brand_name || "Paris" },
-    offers: product.contact_for_price
-      ? { "@type": "Offer", priceSpecification: { "@type": "PriceSpecification", description: "Contact for Price" }, availability: product.is_available ? "https://schema.org/InStock" : "https://schema.org/OutOfStock" }
-      : {
+    url: productUrl,
+    image: images.length ? images.map((url) => new URL(url, siteUrl).href) : undefined,
+    description: product.short_description || product.description || undefined,
+    brand: product.brand_name ? { "@type": "Brand", name: product.brand_name } : undefined,
+    offers: !product.contact_for_price && Number(price) > 0
+      ? {
           "@type": "Offer",
-          price: product.price,
+          price,
           priceCurrency: "NGN",
-          availability: product.is_available ? "https://schema.org/InStock" : "https://schema.org/OutOfStock",
-          url: `${siteUrl}/product/${product.slug}`,
-        },
+          availability: `https://schema.org/${availability}`,
+          url: productUrl,
+        }
+      : undefined,
   };
 
   return (

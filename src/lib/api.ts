@@ -1,5 +1,7 @@
 import type { Banner, Brand, Category, CheckoutPayload, CheckoutResponse, Product, SiteSettings, Testimonial } from "./types";
+import type { Metadata } from "next";
 import { demoBanners, demoBrands, demoCategories, demoProducts, demoSettings } from "./demo";
+import { editorialCanonical, storefrontSocialImage } from "./seo";
 
 const allowDemo = process.env.NODE_ENV === "development";
 const BACKEND = process.env.BACKEND_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000";
@@ -137,19 +139,30 @@ export const getFAQs = () => get<import("./types").FAQ[]>("/v1/content/faqs/publ
 export const getCollections = async () => asArray(await get<import("./types").Collection[] | { results: import("./types").Collection[] }>("/v1/catalog/collections/?page_size=48", [], 60));
 export const getCollection = (slug: string) => get<import("./types").Collection | null>(`/v1/catalog/collections/${encodeURIComponent(slug)}/`, null, 60);
 
-export async function getPageMetadata(path: string, defaults: import("next").Metadata): Promise<import("next").Metadata> {
-  const data = await get<{ results: { title: string; description: string; canonical: string; og_image?: string; robots: string }[] }>(
-    `/v1/content/seo/?page_path=${encodeURIComponent(path)}`, { results: [] }, 60,
-  );
+export async function getPageMetadata(path: string, defaults: Metadata): Promise<Metadata> {
+  const [settings, data] = await Promise.all([
+    getSiteSettings(),
+    get<{ results: { title: string; description: string; canonical: string; og_image?: string; robots: string }[] }>(
+      `/v1/content/seo/?page_path=${encodeURIComponent(path)}`, { results: [] }, 60,
+    ),
+  ]);
   const entry = data.results[0];
-  if (!entry) return defaults;
-  const description = entry.description || defaults.description;
+  const title = entry?.title || defaults.title || settings.site_name;
+  const description = entry?.description || defaults.description || settings.seo_description || settings.hero_description;
+  const defaultCanonical = defaults.alternates?.canonical || path;
+  const canonical = defaultCanonical === path ? editorialCanonical(entry?.canonical) || path : defaultCanonical;
+  const socialUrl = typeof canonical === "string" || canonical instanceof URL ? canonical : canonical.url;
+  const socialTitle = typeof title === "string" ? title : settings.site_name;
+  const images = entry?.og_image
+    ? [{ url: entry.og_image, alt: socialTitle }]
+    : defaults.openGraph?.images || [{ url: settings.hero_image_url || storefrontSocialImage, alt: settings.site_name }];
   return {
     ...defaults,
-    title: entry.title,
+    title,
     description,
-    alternates: { ...defaults.alternates, canonical: entry.canonical || path },
-    robots: entry.robots,
-    openGraph: { ...defaults.openGraph, title: entry.title, description: description || undefined, ...(entry.og_image ? { images: [entry.og_image] } : {}) },
+    alternates: { ...defaults.alternates, canonical },
+    robots: settings.is_demo ? { index: false, follow: false } : defaults.robots || entry?.robots || undefined,
+    openGraph: { type: "website", siteName: settings.site_name, locale: "en_NG", title: socialTitle, description, url: socialUrl, images },
+    twitter: { card: "summary_large_image", ...defaults.twitter, title: socialTitle, description, images },
   };
 }

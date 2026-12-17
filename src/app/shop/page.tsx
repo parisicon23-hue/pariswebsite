@@ -5,6 +5,7 @@ import { getPageMetadata, getBrands, getCategories, getProducts, getSiteSettings
 import { ProductCard } from "@/components/product/product-card";
 import { ShopControls } from "@/components/shop/shop-controls";
 import { cn } from "@/lib/utils";
+import { catalogPage } from "@/lib/seo";
 
 export const revalidate = 30;
 
@@ -14,15 +15,25 @@ const departments = {
 };
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
+const filters = ["search", "brand", "colour", "sort", "min_price", "max_price", "available", "department"];
 
 export async function generateMetadata({ searchParams }: { searchParams: SearchParams }): Promise<Metadata> {
   const params = await searchParams;
-  const category = typeof params.category === "string" ? params.category.replace(/-/g, " ") : "";
-  const title = category ? `${category.charAt(0).toUpperCase()}${category.slice(1)} in Nigeria` : "Shop Bathroom & Kitchen Products in Nigeria";
-  return getPageMetadata("/shop", {
-    title,
-    description: `Browse premium ${category || "bathroom and kitchen"} products in Nigeria. Enquire and order through WhatsApp with Paris Bathroom & Kitchen Solutions.`,
-    alternates: { canonical: "/shop" },
+  const categorySlug = first(params.category);
+  const categories = categorySlug ? await getCategories() : [];
+  const category = categories.flatMap((item) => [item, ...(item.children || [])]).find(({ slug }) => slug === categorySlug);
+  const filtered = Boolean((categorySlug && !category) || filters.some((key) => first(params[key])));
+  const page = catalogPage(first(params.page));
+  const categoryQuery = category ? new URLSearchParams({ category: category.slug }) : new URLSearchParams();
+  const path = categoryQuery.size ? `/shop?${categoryQuery}` : "/shop";
+  if (!filtered && page > 1) categoryQuery.set("page", String(page));
+  const canonical = categoryQuery.size ? `/shop?${categoryQuery}` : "/shop";
+  const title = category ? category.seo_title || `${category.name} in Nigeria` : "Shop Bathroom & Kitchen Products in Nigeria";
+  return getPageMetadata(path, {
+    title: !filtered && page > 1 ? `${title} – Page ${page}` : title,
+    description: category?.seo_description || category?.description || "Browse bathroom fittings, sanitary ware, kitchen sinks and accessories in Nigeria. Enquire or order via WhatsApp.",
+    alternates: { canonical },
+    robots: filtered ? { index: false, follow: true } : undefined,
   });
 }
 
@@ -40,7 +51,7 @@ export default async function ShopPage({ searchParams }: { searchParams: SearchP
   if (["true", "false"].includes(first(params.available) || "")) query.available = first(params.available) === "true";
   const department = first(params.department);
   if (!query.category && (department === "bathroom" || department === "kitchen")) query.category = departments[department];
-  const page = Math.max(1, Math.floor(Number(first(params.page)) || 1));
+  const page = catalogPage(first(params.page));
   query.page = page;
   query.page_size = 12;
 

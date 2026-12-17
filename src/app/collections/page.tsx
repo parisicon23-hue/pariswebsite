@@ -2,7 +2,10 @@ import Image from "@/components/ui/image";
 import Link from "next/link";
 import { getCollections, getPageMetadata } from "@/lib/api";
 
-export const generateMetadata = () => getPageMetadata("/collections", { title: "Collections", alternates: { canonical: "/collections" } });
+export const generateMetadata = () => getPageMetadata("/collections", {
+  title: "Bathroom & Kitchen Collections",
+  description: "Browse collections of bathroom fittings, kitchen fixtures and accessories from Paris Bathroom & Kitchen Solutions in Nigeria.",
+});
 
 export default async function CollectionsPage() {
   const collections = await getCollections();
