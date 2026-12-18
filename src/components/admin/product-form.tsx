@@ -15,6 +15,29 @@ type VariantRow = { id: number; name: string; sku: string; price_adjustment: str
 type Specification = { id: number; key: string; value: string };
 const blankVariant = { name: "", sku: "", price_adjustment: "0", stock_quantity: "0" };
 
+const productFieldLabels: Record<string, string> = {
+  name: "Product name",
+  sku: "SKU",
+  compare_at_price: "Previous / compare price",
+  seo_title: "Meta title",
+  seo_description: "Meta description",
+  video_url: "Video URL",
+};
+
+function productSaveError(error: unknown) {
+  if (!(error instanceof Error)) return "Could not save product";
+  const { data, status } = error as Error & { data?: unknown; status?: number };
+  if (status !== 400 || !data || typeof data !== "object" || Array.isArray(data)) return error.message;
+
+  const messages = Object.entries(data).flatMap(([field, errors]) => {
+    if (!Array.isArray(errors)) return [];
+    const label = productFieldLabels[field] || field.replaceAll("_", " ");
+    return errors.filter((item): item is string => typeof item === "string")
+      .map((item) => field === "non_field_errors" ? item : `${label}: ${item}`);
+  });
+  return messages.join("\n") || error.message;
+}
+
 
 const empty = {
   name: "", sku: "", category: "", brand: "", short_description: "", description: "",
@@ -82,7 +105,7 @@ export function ProductForm({ id }: Props) {
         ...form,
         category: form.category || null,
         brand: form.brand || null,
-        price: String(form.price),
+        price: form.contact_for_price && form.price === "" ? "0" : String(form.price),
         compare_at_price: form.compare_at_price || null,
         stock_quantity: Number(form.stock_quantity),
         colours: String(form.colours).split(",").map((c) => c.trim()).filter(Boolean),
@@ -111,7 +134,7 @@ export function ProductForm({ id }: Props) {
       if (!id) router.push(`/admin/products/${saved.id}`);
       else router.refresh();
     } catch (err) {
-      setMessage((err as Error).message || "Could not save product");
+      setMessage(productSaveError(err));
     } finally {
       setSaving(false);
     }
@@ -179,12 +202,12 @@ export function ProductForm({ id }: Props) {
           <section className="border border-navy/10 bg-white p-6">
             <h2 className="font-display text-xl text-navy">Product information</h2>
             <div className="mt-5 grid gap-5 sm:grid-cols-2">
-              <div className="sm:col-span-2"><Label htmlFor="p-name">Product name *</Label><Input id="p-name" required value={String(form.name)} onChange={(e) => set("name", e.target.value)} /></div>
-              <div><Label htmlFor="p-sku">SKU *</Label><Input id="p-sku" required value={String(form.sku)} onChange={(e) => set("sku", e.target.value)} /></div>
+              <div className="sm:col-span-2"><Label htmlFor="p-name">Product name *</Label><Input id="p-name" required maxLength={200} value={String(form.name)} onChange={(e) => set("name", e.target.value)} /></div>
+              <div><Label htmlFor="p-sku">SKU *</Label><Input id="p-sku" required maxLength={80} value={String(form.sku)} onChange={(e) => set("sku", e.target.value)} /></div>
               <div><Label htmlFor="p-category">Category</Label><Select id="p-category" value={String(form.category)} onChange={(e) => set("category", e.target.value)}><option value="">— Select —</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.name}</option>)}</Select></div>
               <div><Label htmlFor="p-brand">Brand</Label><Select id="p-brand" value={String(form.brand)} onChange={(e) => set("brand", e.target.value)}><option value="">— Select —</option>{brands.map((brand) => <option key={brand.id} value={brand.id}>{brand.name}</option>)}</Select></div>
               <div><Label htmlFor="p-finish">Finish</Label><Input id="p-finish" value={String(form.finish)} onChange={(e) => set("finish", e.target.value)} /></div>
-              <div className="sm:col-span-2"><Label htmlFor="p-short">Short description</Label><Textarea id="p-short" value={String(form.short_description)} onChange={(e) => set("short_description", e.target.value)} /></div>
+              <div className="sm:col-span-2"><Label htmlFor="p-short">Short description</Label><Textarea id="p-short" maxLength={300} value={String(form.short_description)} onChange={(e) => set("short_description", e.target.value)} /></div>
               <div className="sm:col-span-2"><Label htmlFor="p-desc">Full description</Label><Textarea id="p-desc" value={String(form.description)} onChange={(e) => set("description", e.target.value)} className="min-h-40" /></div>
               <div><Label htmlFor="p-colours">Colours (comma separated)</Label><Input id="p-colours" value={String(form.colours)} onChange={(e) => set("colours", e.target.value)} placeholder="White and Gold, Matte Black" /></div>
               <div><Label htmlFor="p-material">Material</Label><Input id="p-material" value={String(form.material)} onChange={(e) => set("material", e.target.value)} /></div>
@@ -259,7 +282,7 @@ export function ProductForm({ id }: Props) {
           <section className="border border-navy/10 bg-white p-6">
             <h2 className="font-display text-xl text-navy">Pricing &amp; stock</h2>
             <div className="mt-5 space-y-5">
-              <div><Label htmlFor="p-price">Price (₦) *</Label><Input id="p-price" type="number" min="0" step="0.01" value={String(form.price)} onChange={(e) => set("price", e.target.value)} /></div>
+              <div><Label htmlFor="p-price">Price (₦){!form.contact_for_price && " *"}</Label><Input id="p-price" type="number" min="0" step="0.01" required={!form.contact_for_price} value={String(form.price)} onChange={(e) => set("price", e.target.value)} /></div>
               <div><Label htmlFor="p-compare">Previous / compare price (₦)</Label><Input id="p-compare" type="number" min="0" step="0.01" value={String(form.compare_at_price)} onChange={(e) => set("compare_at_price", e.target.value)} /></div>
               <div><Label htmlFor="p-stock">Stock quantity</Label><Input id="p-stock" type="number" min="0" value={String(form.stock_quantity)} onChange={(e) => set("stock_quantity", e.target.value)} /></div>
               <div><Label htmlFor="p-status">Status</Label><Select id="p-status" value={String(form.status)} onChange={(e) => set("status", e.target.value)}><option value="draft">Draft</option><option value="published">Published</option><option value="archived">Archived</option></Select></div>
@@ -276,10 +299,10 @@ export function ProductForm({ id }: Props) {
 
           <section className="border border-navy/10 bg-white p-6">
             <h2 className="font-display text-xl text-navy">SEO</h2>
-            <div className="mt-5 space-y-4"><div><Label htmlFor="p-seo-title">Meta title</Label><Input id="p-seo-title" value={String(form.seo_title)} onChange={(e) => set("seo_title", e.target.value)} /></div><div><Label htmlFor="p-seo-desc">Meta description</Label><Textarea id="p-seo-desc" value={String(form.seo_description)} onChange={(e) => set("seo_description", e.target.value)} /></div></div>
+            <div className="mt-5 space-y-4"><div><Label htmlFor="p-seo-title">Meta title</Label><Input id="p-seo-title" maxLength={160} value={String(form.seo_title)} onChange={(e) => set("seo_title", e.target.value)} /></div><div><Label htmlFor="p-seo-desc">Meta description</Label><Textarea id="p-seo-desc" maxLength={300} value={String(form.seo_description)} onChange={(e) => set("seo_description", e.target.value)} /></div></div>
           </section>
 
-          {message && <p className={`rounded-sm p-3 text-sm ${message.includes("success") ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`} role="status">{message}</p>}
+          {message && <p className={`whitespace-pre-line rounded-sm p-3 text-sm ${message.includes("success") ? "bg-green-50 text-green-800" : "bg-red-50 text-red-800"}`} role="status">{message}</p>}
           <Button type="submit" className="w-full" disabled={saving}>{saving ? <Loader2 className="h-4 w-4 animate-spin" /> : <Save className="h-4 w-4" />}{saving ? "Saving…" : id ? "Save changes" : "Create product"}</Button>
           {product && <p className="text-center text-xs text-navy/40">Product ID {product.id} · slug /product/{product.slug}</p>}
         </div>
