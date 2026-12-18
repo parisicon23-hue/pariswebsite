@@ -25,7 +25,9 @@ export default function LoginPage() {
       const next = new URLSearchParams(window.location.search).get("next") || "/admin";
       router.replace(next === "/admin" || next.startsWith("/admin/") ? next : "/admin");
     } catch (err) {
-      setError((err as Error).message || "Sign in failed");
+      setError(err instanceof DOMException && err.name === "TimeoutError"
+        ? "The admin service took too long to respond. Please try again."
+        : (err as Error).message || "Sign in failed");
     } finally {
       setLoading(false);
     }

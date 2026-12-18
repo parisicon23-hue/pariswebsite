@@ -8,7 +8,7 @@ import {
   Newspaper, Package, ShieldCheck, Tags, Users, X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { getSession, logout, roleLabels, type AdminUser } from "@/lib/admin";
+import { adminAuthTimeout, getSession, logout, roleLabels, type AdminUser } from "@/lib/admin";
 import { Logo } from "@/components/site/logo";
 
 type NavItem = { href: string; label: string; icon: typeof LayoutDashboard; roles?: string[] };
@@ -30,26 +30,36 @@ const nav: NavItem[] = [
 
 export function AdminShell({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<AdminUser | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [sessionUnavailable, setSessionUnavailable] = useState(false);
+  const [sessionAttempt, setSessionAttempt] = useState(0);
   const [mobileOpen, setMobileOpen] = useState(false);
   const router = useRouter();
   const pathname = usePathname();
+  const loginHref = `/login?next=${encodeURIComponent(pathname)}`;
 
   useEffect(() => {
     let active = true;
-    getSession()
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), adminAuthTimeout);
+    getSession(controller.signal)
       .then((session) => {
         if (!active) return;
         if (!session.authenticated || !session.user) {
-          router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+          window.location.replace(loginHref);
           return;
         }
         setUser(session.user);
-        setLoading(false);
       })
-      .catch(() => router.replace(`/login?next=${encodeURIComponent(pathname)}`));
-    return () => { active = false; };
-  }, [pathname, router]);
+      .catch(() => {
+        if (active) setSessionUnavailable(true);
+      })
+      .finally(() => window.clearTimeout(timeout));
+    return () => {
+      active = false;
+      window.clearTimeout(timeout);
+      controller.abort();
+    };
+  }, [loginHref, sessionAttempt]);
 
   async function signOut() {
     try { await logout(); } catch { /* ignore */ }
@@ -57,9 +67,31 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
     router.refresh();
   }
 
-  if (loading) return <div className="flex min-h-screen items-center justify-center bg-ivory/40"><div className="text-center"><div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-navy/20 border-t-gold" /><p className="mt-4 text-sm text-navy/50">Verifying session…</p></div></div>;
+  if (!user || sessionUnavailable) return (
+    <div className="flex min-h-screen items-center justify-center bg-ivory/40 px-6">
+      <div className="max-w-sm text-center">
+        {sessionUnavailable ? (
+          <>
+            <h1 className="font-display text-2xl text-navy">Couldn’t verify your session</h1>
+            <p className="mt-3 text-sm text-navy/65" role="alert">The admin service didn’t respond. Try connecting again.</p>
+            <button type="button" className="btn-outline mt-5" onClick={() => {
+              setSessionUnavailable(false);
+              setUser(null);
+              setSessionAttempt((attempt) => attempt + 1);
+            }}>Retry session</button>
+          </>
+        ) : (
+          <>
+            <div className="mx-auto h-10 w-10 animate-spin rounded-full border-2 border-navy/20 border-t-gold" aria-hidden="true" />
+            <p className="mt-4 text-sm text-navy/60" role="status">Verifying session…</p>
+          </>
+        )}
+        <p className="mt-4 text-sm"><a href={loginHref} className="font-semibold text-navy underline">Go to sign-in</a></p>
+      </div>
+    </div>
+  );
 
-  const items = nav.filter((item) => !item.roles || item.roles.includes(user!.role));
+  const items = nav.filter((item) => !item.roles || item.roles.includes(user.role));
 
   return (
     <div className="min-h-screen bg-mist">

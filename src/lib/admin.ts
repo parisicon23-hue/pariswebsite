@@ -1,22 +1,27 @@
 "use client";
 
-import { getAdminJson, postJson } from "./api";
+import { getAdminJson } from "./api";
 
 export type AdminUser = { id: number; email: string; full_name: string; role: string; phone?: string; is_active: boolean };
 
 export type Session = { authenticated: boolean; csrfToken: string; user?: AdminUser };
 
-export async function getSession(): Promise<Session> {
-  return getAdminJson<Session>("/v1/accounts/session/");
-}
+export const adminAuthTimeout = 20_000;
 
-export async function ensureCsrf() {
-  await getAdminJson<{ csrfToken: string }>("/v1/accounts/csrf/");
+export async function getSession(signal: AbortSignal): Promise<Session> {
+  const session = await getAdminJson<Session>("/v1/accounts/session/", { signal, cache: "no-store" });
+  if (typeof session?.authenticated !== "boolean") throw new Error("The admin service returned an invalid session response.");
+  return session;
 }
 
 export async function login(email: string, password: string) {
-  await ensureCsrf();
-  return postJson<{ user: AdminUser; csrfToken: string; message: string }>("/v1/accounts/login/", { email, password });
+  const signal = AbortSignal.timeout(adminAuthTimeout);
+  await getAdminJson<{ csrfToken: string }>("/v1/accounts/csrf/", { signal, cache: "no-store" });
+  return getAdminJson<{ user: AdminUser; csrfToken: string; message: string }>("/v1/accounts/login/", {
+    signal,
+    method: "POST",
+    body: JSON.stringify({ email, password }),
+  });
 }
 
 export async function logout() {
