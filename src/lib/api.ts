@@ -1,5 +1,6 @@
 import type { Banner, Brand, Category, CheckoutPayload, CheckoutResponse, Product, SiteSettings, Testimonial } from "./types";
 import type { Metadata } from "next";
+import { cache } from "react";
 import { demoBanners, demoBrands, demoCategories, demoProducts, demoSettings } from "./demo";
 import { editorialCanonical, storefrontSocialImage } from "./seo";
 
@@ -12,11 +13,12 @@ export function apiUrl(path: string) {
   return isServer ? `${BACKEND}/api${path}` : `/api${path}`;
 }
 
-async function get<T>(path: string, fallback: T, revalidate = 60): Promise<T> {
+async function get<T>(path: string, fallback: T, revalidate = 60, timeout?: number): Promise<T> {
   try {
     const response = await fetch(apiUrl(path), {
       headers: { Accept: "application/json", ...(isServer && process.env.BACKEND_FORWARDED_PROTO ? { "X-Forwarded-Proto": process.env.BACKEND_FORWARDED_PROTO } : {}) },
       ...(isServer ? { next: { revalidate } } : { cache: "no-store" as const }),
+      signal: timeout ? AbortSignal.timeout(timeout) : undefined,
     });
     if (!response.ok) return fallback;
     return (await response.json()) as T;
@@ -25,7 +27,7 @@ async function get<T>(path: string, fallback: T, revalidate = 60): Promise<T> {
   }
 }
 
-export const getSiteSettings = () => get<SiteSettings>("/v1/site-settings/", allowDemo ? demoSettings : { ...demoSettings, is_demo: false, announcement: "", announcement_link: "", whatsapp_number: "", phone: "", email: "", address: "", site_url: "", business_hours: "", google_maps_embed: "", instagram_url: "", facebook_url: "", tiktok_url: "" }, 120);
+export const getSiteSettings = cache(() => get<SiteSettings>("/v1/site-settings/", allowDemo ? demoSettings : { ...demoSettings, is_demo: false, announcement: "", announcement_link: "", whatsapp_number: "", phone: "", email: "", address: "", site_url: "", business_hours: "", google_maps_embed: "", instagram_url: "", facebook_url: "", tiktok_url: "" }, 120, 8_000));
 export const getCategories = () => get<Category[]>("/v1/catalog/categories/tree/", allowDemo ? demoCategories : [], 300);
 export const getBrands = () => get<Brand[]>("/v1/catalog/public/brands/", allowDemo ? demoBrands : [], 300);
 function asArray<T>(value: T[] | { results?: T[] }): T[] {
